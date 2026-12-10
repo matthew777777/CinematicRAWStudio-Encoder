@@ -51,6 +51,18 @@ w.addShading(ts, id, columns, rows, gains);          // frames reference it with
 w.close();                                           // INDX + trailer
 ```
 
+Give galleries a picture: one small JPEG before the first frame (about 12 ms
+once per take on an MT6878, no extra library):
+```cpp
+#include <craw/Preview.h>
+craw::PreviewDesc p;                                 // size, cfa, black, white, neutral, colorMatrix, orientation
+auto jpeg = craw::encodeJpeg(craw::renderPreview(raw16, stride, p));
+w.addThumbnail(timestampNs, jpeg.data(), jpeg.size());
+```
+Already have a small RGB image, for example from the viewfinder? Pass it instead
+of rendering one: `craw::encodeJpeg({width, height, rgbBytes})`, or any JPEG you
+made yourself. Further calls during the take add scrubbing pictures.
+
 Encode on worker threads and commit in order (what RawLens does):
 ```cpp
 size_t n = craw::encodeFrame(raw16, stride, d, dst, capacity);  // any thread, into your buffer
