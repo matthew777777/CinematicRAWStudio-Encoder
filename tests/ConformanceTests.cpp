@@ -6,10 +6,12 @@
 #include <craw/Writer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <regex>
 #include <string>
 #include <stdexcept>
@@ -49,6 +51,14 @@ int main(int argc, char** argv) {
         d.codec = static_cast<uint8_t>(std::max(1, fieldInt(obj, "codec")));
         d.frameCrc = fieldInt(obj, "frame_crc") != 0;
         d.pfor = fieldInt(obj, "pfor") == 1;
+        if (d.codec == 6) {  // "steps": "level:step level:step ..."
+            d.white = static_cast<uint16_t>(fieldInt(obj, "white"));
+            std::regex_search(obj, m, std::regex(R"re("steps": "([^"]*)")re"));
+            const std::string steps = m[1];
+            const std::regex knot(R"((\d+):(\d+))");
+            for (auto k = std::sregex_iterator(steps.begin(), steps.end(), knot); k != std::sregex_iterator(); ++k)
+                d.steps[d.stepCount++] = {static_cast<uint16_t>(std::stoi((*k)[1])), static_cast<uint16_t>(std::stoi((*k)[2]))};
+        }
         const auto rawBytes = slurp(dir / (name + ".raw"));
         std::vector<uint16_t> raw(rawBytes.size() / 2);
         for (size_t i = 0; i < raw.size(); ++i) raw[i] = rawBytes[2 * i] | (rawBytes[2 * i + 1] << 8);
@@ -81,7 +91,7 @@ int main(int argc, char** argv) {
         ++cases;
     }
     // Range checks must also reject input on the new direct-buffer path.
-    for (uint8_t codec : {uint8_t{1}, uint8_t{2}}) {
+    for (uint8_t codec : {uint8_t{1}, uint8_t{2}, uint8_t{6}}) {
         std::vector<uint16_t> raw(64 * 32, 512);
         raw[64 * 17 + 9] = 1024;
         std::vector<uint8_t> dst(64 * 32 * 3);
@@ -91,6 +101,33 @@ int main(int argc, char** argv) {
             craw::encodeFrame(raw.data(), 64, d, dst.data(), dst.size());
             ++failures;
         } catch (const std::invalid_argument&) {}
+    }
+    // Codec 6: malformed step tables are refused; the noise estimate recovers a known model.
+    {
+        std::vector<uint16_t> raw(1536 * 1024);
+        std::mt19937 rng(7);
+        std::normal_distribution<double> n;
+        craw::FrameDesc d{1536, 1024, 12, craw::Cfa::RGGB, 128, 0};
+        d.codec = 6;
+        for (size_t i = 0; i < raw.size(); ++i) {
+            const double x = 3000.0 * double(i / 1536) / 1024;
+            raw[i] = static_cast<uint16_t>(std::clamp(256 + x + n(rng) * std::sqrt(9 + 0.5 * x) + 0.5, 0.0, 4095.0));
+        }
+        craw::NoiseModel m;
+        bool ok = craw::estimateNoise(raw.data(), 1536, d, 256, 4095, m) && std::abs(m.gain / 0.5 - 1) < 0.15;
+        for (int bad = 0; bad < 3; ++bad) {
+            craw::FrameDesc b = d;
+            b.stepCount = 2;
+            b.steps[0] = {100, 2};
+            b.steps[1] = bad == 0 ? craw::StepKnot{100, 3} : bad == 1 ? craw::StepKnot{200, 0} : craw::StepKnot{4096, 3};
+            std::vector<uint8_t> out;
+            try {
+                craw::encodeFrame(raw.data(), 1536, b, out);
+                ok = false;
+            } catch (const std::invalid_argument&) {}
+        }
+        std::printf("%-6s noise model (gain %.3f, read variance %.2f)\n", ok ? "PASS" : "FAIL", m.gain, m.readVar);
+        failures += !ok;
     }
     // Writer smoke test.
     {

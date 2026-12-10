@@ -2,11 +2,14 @@
 //
 // Encoder throughput benchmark. Prints one JSON object for device_bench.sh.
 //   craw_bench [--input frame.raw --width W --height H] [--bits 10] [--frames 30]
-//              [--threads N] [--tile 128] [--codec 1|2]
+//              [--threads N] [--tile 128] [--codec 1|2|3|4|6]
+//              [--workers N]   N frames in flight, one thread each (recorder model)
+//              [--noise GAIN,READVAR --black 64 --white 1023 --quality 1]  codec 6
 // Without --input a deterministic synthetic sensor-like frame is used.
 #include <craw/Encoder.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -19,7 +22,6 @@
 #include <vector>
 
 #ifdef CRAW_PROFILE
-#include <atomic>
 namespace craw { extern std::atomic<int64_t> gProfNs[3]; }
 #endif
 
@@ -28,6 +30,9 @@ int main(int argc, char** argv) {
     std::string input;
     int frames = 30;
     bool direct = false;
+    unsigned workers = 0, white = 0;
+    craw::NoiseModel noise;
+    double black = 0, quality = 1;
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::string k = argv[i], v = argv[i + 1];
@@ -41,9 +46,15 @@ int main(int argc, char** argv) {
         else if (k == "--tile") d.tile = static_cast<uint16_t>(std::stoi(v));
         else if (k == "--codec") d.codec = static_cast<uint8_t>(std::stoi(v));
         else if (k == "--frame-crc") d.frameCrc = v != "0";
+        else if (k == "--workers") workers = std::stoul(v);
+        else if (k == "--noise") { if (std::sscanf(v.c_str(), "%lf,%lf", &noise.gain, &noise.readVar) != 2) return 2; }
+        else if (k == "--black") black = std::stod(v);
+        else if (k == "--white") white = std::stoul(v);
+        else if (k == "--quality") quality = std::stod(v);
         else if (k == "--pfor") d.pfor = v != "0";
         else { std::fprintf(stderr, "unknown option %s\n", k.c_str()); return 2; }
     }
+    if (d.codec == 6) craw::setNoiseSteps(d, noise, black, static_cast<uint16_t>(white), quality);
     std::vector<uint16_t> raw(size_t{d.width} * d.height);
     if (!input.empty()) {
         std::ifstream f(input, std::ios::binary);
@@ -68,6 +79,30 @@ int main(int argc, char** argv) {
         if (direct) encodedBytes = craw::encodeFrame(raw.data(), d.width, d, out.data(), out.size(), threads);
         else { craw::encodeFrame(raw.data(), d.width, d, out, threads); encodedBytes = out.size(); }
     };
+    if (workers) {
+        std::vector<std::thread> pool;
+        std::vector<size_t> bytes(workers);
+        std::atomic<int> next{0};
+        std::atomic<unsigned> ready{0};
+        std::atomic<bool> go{false};
+        for (unsigned w = 0; w < workers; ++w) pool.emplace_back([&, w] {
+            std::vector<uint8_t> buf(raw.size() * 2 + 4096 + 5 * tiles);
+            craw::encodeFrame(raw.data(), d.width, d, buf.data(), buf.size(), 1);  // warm-up
+            ++ready;
+            while (!go) std::this_thread::yield();
+            while (next.fetch_add(1) < frames) bytes[w] = craw::encodeFrame(raw.data(), d.width, d, buf.data(), buf.size(), 1);
+        });
+        while (ready < workers) std::this_thread::yield();
+        const auto t0 = std::chrono::steady_clock::now();
+        go = true;
+        for (auto& t : pool) t.join();
+        const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        const double mp = double(d.width) * d.height / 1e6;
+        std::printf("{\"tool\":\"craw_bench\",\"width\":%u,\"height\":%u,\"bits\":%u,\"workers\":%u,\"codec\":%u,\"frames\":%d,"
+                    "\"fps\":%.2f,\"mpix_per_s\":%.1f,\"bpp\":%.3f}\n", d.width, d.height, d.bitDepth, workers, d.codec, frames,
+                    frames / s, frames * mp / s, 8.0 * *std::max_element(bytes.begin(), bytes.end()) / (mp * 1e6));
+        return 0;
+    }
     encode();  // warm-up
     std::vector<double> ms;
     for (int i = 0; i < frames; ++i) {
