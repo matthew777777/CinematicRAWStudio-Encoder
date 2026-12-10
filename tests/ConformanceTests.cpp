@@ -182,6 +182,11 @@ int main(int argc, char** argv) {
         w.addThumbnail(0, jpeg.data(), jpeg.size());
         bool refused = false;
         try { w.addThumbnail(0, reinterpret_cast<const uint8_t*>("nope"), 4); } catch (const std::invalid_argument&) { refused = true; }
+        std::vector<uint8_t> rgb(35 * 21 * 3);  // odd size
+        for (size_t i = 0; i < rgb.size(); ++i) rgb[i] = uint8_t(i * 7 + i / 105);
+        const auto picture = craw::encodeThumbnail(rgb.data(), 35, 21);
+        w.addThumbnail(0, picture.data(), picture.size());
+        try { craw::encodeThumbnail(rgb.data(), 0, 21); refused = false; } catch (const std::invalid_argument&) {}
         w.addFrame(frame.data(), 64, d, 0);
         craw::ImuSample s{0, 0.1f, 0.2f, 0.3f};
         w.addImu(craw::ImuSensor::Gyroscope, &s, 1);
@@ -190,7 +195,8 @@ int main(int argc, char** argv) {
         w.close();
         const auto bytes = slurp(path);
         const bool ok = bytes.size() > 16 && std::string(bytes.end() - 8, bytes.end() - 1) == "CRAWEND" &&
-                        refused && std::search(bytes.begin(), bytes.end(), jpeg.begin(), jpeg.end()) != bytes.end();
+                        refused && std::search(bytes.begin(), bytes.end(), jpeg.begin(), jpeg.end()) != bytes.end() &&
+                        std::search(bytes.begin(), bytes.end(), picture.begin(), picture.end()) != bytes.end();
         std::printf("%-6s writer trailer\n", ok ? "PASS" : "FAIL");
         failures += !ok;
     }

@@ -52,10 +52,14 @@ w.close();                                           // INDX + trailer
 ```
 
 Give galleries a picture: pass a small JPEG (480 px is plenty) before the first
-frame. The library stores your bytes as they are; it draws and compresses nothing:
+frame, the RGB values, or both (JPEG first):
 ```cpp
-w.addThumbnail(timestampNs, jpeg.data(), jpeg.size());  // upright sRGB baseline JPEG
+w.addThumbnail(timestampNs, jpeg.data(), jpeg.size());  // upright sRGB baseline JPEG, stored as is
+const auto rgb = craw::encodeThumbnail(rgb888, width, height);  // upright sRGB, CRAW Dense, lossless
+w.addThumbnail(timestampNs, rgb.data(), rgb.size());
 ```
+Any gallery can show the JPEG (about 30 KB). The CRAW form (200-300 KB) needs the CRAW
+decoder but no JPEG library, and returns your values exactly.
 Further calls during the take add scrubbing pictures. No picture at hand?
 [`examples/preview`](examples/preview) makes one from a RAW frame, with a tiny
 JPEG encoder, in about 12 ms on an MT6878; copy it into your app.
