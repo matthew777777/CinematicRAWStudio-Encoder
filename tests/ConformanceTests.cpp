@@ -2,6 +2,7 @@
 //
 // Encodes every golden vector from CinematicRAWStudio-Spec/vectors and checks
 // the payload is byte-identical to the reference implementation's.
+#include <craw/AutoCodec.h>
 #include <craw/Encoder.h>
 #include <craw/Writer.h>
 
@@ -90,10 +91,13 @@ int main(int argc, char** argv) {
         }
         ++cases;
     }
-    // kCodecs lists exactly the codecs the encoder accepts.
+    // kCodecs and kDeprecatedCodecs together list exactly the codecs the encoder accepts, once each.
     for (int id = 0; id < 256; ++id) {
-        const bool listed = std::any_of(std::begin(craw::kCodecs), std::end(craw::kCodecs),
-                                        [&](const craw::CodecInfo& c) { return c.id == id; });
+        const auto has = [&](const craw::CodecInfo& c) { return c.id == id; };
+        const auto count = std::count_if(std::begin(craw::kCodecs), std::end(craw::kCodecs), has) +
+                           std::count_if(std::begin(craw::kDeprecatedCodecs), std::end(craw::kDeprecatedCodecs), has);
+        if (count > 1) { std::printf("FAIL   codec id %d is listed twice\n", id); ++failures; }
+        const bool listed = count != 0;
         const std::vector<uint16_t> raw(64 * 32, 512);
         std::vector<uint8_t> out;
         craw::FrameDesc d{64, 32, 10, craw::Cfa::RGGB, 16, 0};
@@ -101,6 +105,33 @@ int main(int argc, char** argv) {
         bool accepted = true;
         try { craw::encodeFrame(raw.data(), 64, d, out); } catch (const std::invalid_argument&) { accepted = false; }
         if (accepted != listed) { std::printf("FAIL   kCodecs and encoder disagree on id %d\n", id); ++failures; }
+    }
+    // CRAW Auto: the smallest files that fit, else the fastest codec; never a lossy or unmeasured one.
+    {
+        const std::vector<craw::CodecSpeed> speeds = {{3, 1500}, {5, 700}, {6, 5000}};
+        const auto is = [&](uint8_t want, double fps, const std::vector<craw::CodecSpeed>& s, double load) {
+            const uint8_t got = craw::chooseCodec(s, 4000, 3000, fps, load);  // 12 MP
+            if (got != want) { std::printf("FAIL   chooseCodec %g fps: %d, want %d\n", fps, got, want); ++failures; }
+        };
+        is(5, 30, speeds, 0.6);      // 360 of 420 MP/s
+        is(5, 35, speeds, 0.6);      // exactly the limit
+        is(3, 36, speeds, 0.6);
+        is(3, 60, speeds, 0.6);
+        is(3, 240, speeds, 0.6);     // nothing fits: the fastest
+        is(5, 240, {{5, 700}}, 0.6);
+        // Measured on a phone, idle and with the camera running: Dense at 30 fps, Live at 60.
+        for (const std::vector<craw::CodecSpeed>& s : {std::vector<craw::CodecSpeed>{{3, 1718}, {5, 749}}, {{3, 1118}, {5, 507}}}) {
+            if (craw::chooseCodec(s, 4080, 3060, 30) != 5 || craw::chooseCodec(s, 4080, 3060, 60) != 3) {
+                std::printf("FAIL   chooseCodec at 12.5 MP\n");
+                ++failures;
+            }
+        }
+        is(craw::kDefaultCodec, 30, {}, 0.6);
+        is(craw::kDefaultCodec, 30, {{3, 0}, {5, 0}}, 0.6);
+        const auto measured = craw::measureCodecSpeeds(2, 20);
+        bool ok = measured.size() == 2 && measured[0].id == 3 && measured[1].id == 5;
+        for (const craw::CodecSpeed& s : measured) ok &= s.mpPerSecond > 0;
+        if (!ok) { std::printf("FAIL   measureCodecSpeeds\n"); ++failures; }
     }
     // Range checks must also reject input on the new direct-buffer path.
     for (uint8_t codec : {uint8_t{1}, uint8_t{2}, uint8_t{5}, uint8_t{6}}) {

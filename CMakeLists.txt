@@ -11,7 +11,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_library(CrawEncoder src/Dense.cpp src/Encoder.cpp src/Noise.cpp src/Writer.cpp)
+add_library(CrawEncoder src/AutoCodec.cpp src/Dense.cpp src/Encoder.cpp src/Noise.cpp src/Writer.cpp)
 add_library(CRAW::Encoder ALIAS CrawEncoder)
 target_compile_features(CrawEncoder PUBLIC cxx_std_20)
 target_include_directories(CrawEncoder PUBLIC
