@@ -90,6 +90,18 @@ int main(int argc, char** argv) {
         }
         ++cases;
     }
+    // kCodecs lists exactly the codecs the encoder accepts.
+    for (int id = 0; id < 256; ++id) {
+        const bool listed = std::any_of(std::begin(craw::kCodecs), std::end(craw::kCodecs),
+                                        [&](const craw::CodecInfo& c) { return c.id == id; });
+        const std::vector<uint16_t> raw(64 * 32, 512);
+        std::vector<uint8_t> out;
+        craw::FrameDesc d{64, 32, 10, craw::Cfa::RGGB, 16, 0};
+        d.codec = static_cast<uint8_t>(id);
+        bool accepted = true;
+        try { craw::encodeFrame(raw.data(), 64, d, out); } catch (const std::invalid_argument&) { accepted = false; }
+        if (accepted != listed) { std::printf("FAIL   kCodecs and encoder disagree on id %d\n", id); ++failures; }
+    }
     // Range checks must also reject input on the new direct-buffer path.
     for (uint8_t codec : {uint8_t{1}, uint8_t{2}, uint8_t{5}, uint8_t{6}}) {
         std::vector<uint16_t> raw(64 * 32, 512);
