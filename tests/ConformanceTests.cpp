@@ -3,6 +3,7 @@
 // Encodes every golden vector from CinematicRAWStudio-Spec/vectors and checks
 // the payload is byte-identical to the reference implementation's.
 #include <craw/Encoder.h>
+#include <craw/Preview.h>
 #include <craw/Writer.h>
 
 #include <algorithm>
@@ -147,6 +148,17 @@ int main(int argc, char** argv) {
         craw::FrameDesc d{64, 32, 10, craw::Cfa::RGGB, 16, 0};
         const auto path = fs::temp_directory_path() / "craw_writer_test.craw";
         craw::Writer w(path.string(), R"({"sensor":{"width":64,"height":32}})");
+        craw::PreviewDesc p;
+        p.width = 64;
+        p.height = 32;
+        p.white = 1023;
+        const auto jpeg = craw::encodeJpeg(craw::renderPreview(frame.data(), 64, p));
+        w.addThumbnail(0, jpeg.data(), jpeg.size());
+        // The app's own RGB picture, as a second thumbnail.
+        const auto own = craw::encodeJpeg({2, 1, {255, 0, 0, 0, 0, 255}});
+        w.addThumbnail(1, own.data(), own.size());
+        bool refused = false;
+        try { w.addThumbnail(0, reinterpret_cast<const uint8_t*>("nope"), 4); } catch (const std::invalid_argument&) { refused = true; }
         w.addFrame(frame.data(), 64, d, 0);
         craw::ImuSample s{0, 0.1f, 0.2f, 0.3f};
         w.addImu(craw::ImuSensor::Gyroscope, &s, 1);
@@ -154,7 +166,8 @@ int main(int argc, char** argv) {
         w.addShading(0, 1, 2, 2, gains);
         w.close();
         const auto bytes = slurp(path);
-        const bool ok = bytes.size() > 16 && std::string(bytes.end() - 8, bytes.end() - 1) == "CRAWEND";
+        const bool ok = bytes.size() > 16 && std::string(bytes.end() - 8, bytes.end() - 1) == "CRAWEND" &&
+                        refused && std::search(bytes.begin(), bytes.end(), jpeg.begin(), jpeg.end()) != bytes.end();
         std::printf("%-6s writer trailer\n", ok ? "PASS" : "FAIL");
         failures += !ok;
     }
