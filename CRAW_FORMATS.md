@@ -1,6 +1,6 @@
 # CRAW formats and compression modes
 
-CRAW provides four ways to compress the same RAW sensor data inside a `.CRAW` file. They differ in how they describe those numbers efficiently. Those four reconstruct the original samples exactly. A fifth, optional mode (Live VL, codec 6) is visually lossless: it drops detail smaller than the sensor's own noise to make smaller files.
+CRAW provides five lossless ways to compress the same RAW sensor data inside a `.CRAW` file. They differ in how they describe those numbers efficiently. All five reconstruct the original samples exactly. A sixth, optional mode (Live VL, codec 6) is visually lossless: it drops detail smaller than the sensor's own noise to make smaller files.
 
 ## What is being compressed?
 
@@ -28,6 +28,7 @@ Even a poor prediction preserves the sample exactly—it simply produces a large
 | CRAW-Live — codec 2 | Fast compression for continuous camera recording. | Prioritizes simple block packing over the smallest files. |
 | CRAW-Live v2 — codec 3 | Live compression with improved handling of outlier differences. | Actual speed and size depend on footage and hardware. |
 | Desktop Compact — codec 4 | Recompressing recordings into smaller archives. | Substantially slower encoding than Live v2 because it searches more options. |
+| CRAW Dense — codec 5 | The smallest lossless files, quick enough to encode on a phone. | About twice the encoding work of Live v2. |
 | CRAW Live VL — codec 6 | Smaller live recordings, visually lossless. | Lossy; needs a measured noise level. |
 
 ## 1. CRAW-Fast — codec 1
@@ -101,7 +102,17 @@ That repeated search is why encoding is substantially slower than Live v2. The d
 
 Desktop Compact is intended for recompressing recordings afterward, when storage savings matter more than keeping up with capture.
 
-## 5. CRAW Live VL — codec 6 (lossy)
+## 5. CRAW Dense — codec 5
+
+The other lossless modes use a fixed recipe to predict a sample from its neighbours. This mode works out the best recipe for each tile.
+
+Detail in a scene usually appears in every colour at once. So the recipe also reads the other colour planes: a red or blue sample is predicted partly from how the greens around it change. For each tile the encoder solves a small equation for the weights and stores them, 28 bytes in total.
+
+Nothing is stored about how widely to code each difference. The decoder works that out from the size of neighbouring differences it has already read. The codes are split over four streams, which a processor can read side by side.
+
+On 16 test frames from one phone at about ISO 50, files were 10.9% smaller than Desktop Compact and 21.9% smaller than Live v2. Encoding took about a third of Compact's time. The gain is smaller on noisy footage.
+
+## 6. CRAW Live VL — codec 6 (lossy)
 
 Every sensor reading carries random noise, and bright areas carry more than dark ones. Storing each reading far more finely than its noise mostly spends bits on randomness.
 
@@ -111,7 +122,7 @@ The saving grows with noise: on one phone about 15–25% versus Live v2 at ISO 5
 
 The original samples cannot be recovered exactly. Use a lossless mode when that matters.
 
-## What stays the same across the four lossless modes?
+## What stays the same across the five lossless modes?
 
 | Property | Behaviour |
 |---|---|
@@ -125,15 +136,15 @@ Noise matters especially: random sensor noise is difficult to predict, so noisy 
 
 ## The `.CRAW` container and CinemaDNG
 
-These are a different level of the workflow from the four compression modes.
+These are a different level of the workflow from the compression modes.
 
-- **`.CRAW`** is the recording container. It holds compressed frames, audio, timestamps, metadata, and optional sensor data. Codecs 1–4 and 6 describe how its frame data is compressed.
+- **`.CRAW`** is the recording container. It holds compressed frames, audio, timestamps, metadata, and optional sensor data. Codecs 1–6 describe how its frame data is compressed.
 - **CinemaDNG** is an export format that stores RAW frames as a sequence of DNG image files, with sound exported separately in this workflow.
 
-For recording, use a Live mode. For archiving afterward, Desktop Compact is designed to trade additional encoding time for storage savings. Compression ratios and throughput should be measured on representative footage and hardware.
+For recording, use a Live mode. For archiving afterward, CRAW Dense gives the smallest lossless files; Desktop Compact remains for readers without codec 5. Compression ratios and throughput should be measured on representative footage and hardware.
 
 ## Sources
 
-- [Encoder implementation](src/Encoder.cpp)
+- [Encoder implementation](src/Encoder.cpp) and [CRAW Dense](src/Dense.cpp)
 - [Codec 6](src/NoiseLive.h) and its [noise model](src/Noise.cpp)
 - [Project README](README.md)

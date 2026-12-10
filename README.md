@@ -99,6 +99,16 @@ acceptance. [2026-10-30 results](https://github.com/matthew777777/CinematicRAWSt
 
 Apache-2.0. See LICENSE and NOTICE.
 
+## CRAW Dense (codec 5)
+
+`FrameDesc::codec = 5` (or `craw_enc --codec 5`) gives the smallest lossless
+files: 10.9 % below Compact and 21.9 % below Live on 16 real frames, encoding about
+3x faster than Compact and about 2x slower than Live. It predicts every sample
+from its own and the other colour planes with weights fitted per tile. Compile
+`src/Dense.cpp` with `-ffp-contract=off` (the CMake target does), or the weights
+can differ in the last bit from the reference; such files still decode exactly.
+[Measurements and limits](https://github.com/matthew777777/CinematicRAWStudio-Spec/tree/main/results/dense-20261210).
+
 ## CRAW Compact — Offline
 
 Set `FrameDesc::codec = 4` (or `craw_enc --codec 4`) for CRAW Compact — Offline.
@@ -137,6 +147,7 @@ for files. Sources: `src/NoiseLive.h`, `src/Noise.cpp`.
 | 2 | **CRAW Live v1 — Legacy** | CRAW-Live, CRAW-Live v1, Live v1 |
 | 3 | **CRAW Live** | CRAW-Live v2, Live v2 |
 | 4 | **CRAW Compact — Offline** | CRAW-Compact, Desktop Compact |
+| 5 | **CRAW Dense** | — |
 | 6 | **CRAW Live VL — Visually Lossless** (lossy) | — |
 
 These are display names. Codec IDs, encoded bytes, saved numeric preferences

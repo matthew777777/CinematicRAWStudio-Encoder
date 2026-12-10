@@ -2,6 +2,7 @@
 #include <craw/Encoder.h>
 
 #include "Crc32c.h"
+#include "Dense.h"
 
 #include <algorithm>
 #include <atomic>
@@ -822,6 +823,18 @@ void encodeCompact(const TileJob& j,uint32_t tx,uint32_t ty,uint32_t tw,uint32_t
     out.size=2+nibBytes+bw.finish();
 }
 
+// Stored tile of codecs 2-5: planes in cell order, untransformed.
+void storeCells(const TileJob& j, uint32_t tx, uint32_t ty, uint32_t tw, uint32_t th, TileBuf& out) {
+    const size_t bytes = 1 + size_t{8} * tw * th;
+    uint8_t* o = out.reserve(bytes);
+    out.size = bytes;
+    *o++ = 1;
+    for (int cell = 0; cell < 4; ++cell)
+        for (uint32_t y = 0; y < th; ++y) {
+            const uint16_t* src = j.raw + (2 * (ty + y) + (cell >> 1)) * j.stride + 2 * tx + (cell & 1);
+            for (uint32_t x = 0; x < tw; ++x, o += 2) { o[0] = uint8_t(src[2 * x]); o[1] = uint8_t(src[2 * x] >> 8); }
+        }
+}
 #include "NoiseLive.h"
 
 void encodeTile(const TileJob& j, uint32_t tx, uint32_t ty, uint32_t tw, uint32_t th,
@@ -830,6 +843,14 @@ void encodeTile(const TileJob& j, uint32_t tx, uint32_t ty, uint32_t tw, uint32_
     if (j.d->codec == 4) { encodeCompact(j,tx,ty,tw,th,out,maxSample); return; }
     if (j.d->codec == 6) {
         encodeNoiseLive(j, *j.steps, tx, ty, tw, th, scratch, out, maxSample, j.recon);
+        return;
+    }
+    if (j.d->codec == 5) {
+        const size_t stored = 1 + size_t{8} * tw * th;
+        const size_t coded = detail::denseEncodeTile({j.raw, j.stride, j.d->bitDepth, static_cast<int>(j.d->cfa),
+                                                      j.riceInit, tx, ty, tw, th}, scratch, maxSample);
+        if (coded && coded < stored) out.assign(scratch, coded);
+        else storeCells(j, tx, ty, tw, th, out);
         return;
     }
     if (j.d->codec == 2 || j.d->codec == 3) {
@@ -847,15 +868,7 @@ void encodeTile(const TileJob& j, uint32_t tx, uint32_t ty, uint32_t tw, uint32_
             out.size = coded;
             return;
         }
-        // Stored: planes in cell order, untransformed.
-        out.size = stored;
-        dst[0] = 1;
-        uint8_t* o = dst + 1;
-        for (int cell = 0; cell < 4; ++cell)
-            for (uint32_t y = 0; y < th; ++y) {
-                const uint16_t* src = j.raw + (2 * (ty + y) + (cell >> 1)) * j.stride + 2 * tx + (cell & 1);
-                for (uint32_t x = 0; x < tw; ++x, o += 2) { o[0] = uint8_t(src[2 * x]); o[1] = uint8_t(src[2 * x] >> 8); }
-            }
+        storeCells(j, tx, ty, tw, th, out);
         return;
     }
     const int* L = kLayout[static_cast<int>(j.d->cfa)];
@@ -895,8 +908,9 @@ void encodeTile(const TileJob& j, uint32_t tx, uint32_t ty, uint32_t tw, uint32_
 // Worst-case coded tile: 25 prefix + 24 escape bits per sample.
 size_t scratchBytes(uint32_t tile) {
     // Rice worst case: 25 prefix + 24 escape bits per sample; Live: <= 3 bytes
-    // per sample after a worst-case nibble area. Both fit this bound.
-    return 1 + (size_t{4} * tile * tile * 49 + 7) / 8 + 8 + size_t{4} * tile * ((tile + 15) / 16) + 16;
+    // per sample after a worst-case nibble area; Dense: 41 bits per sample
+    // plus its tile header. All fit this bound.
+    return 128 + 1 + (size_t{4} * tile * tile * 49 + 7) / 8 + 8 + size_t{4} * tile * ((tile + 15) / 16) + 16;
 }
 
 uint32_t crcRows(const uint16_t* raw, size_t stride, uint32_t width, uint32_t y0, uint32_t y1) {
@@ -937,7 +951,7 @@ template <typename Emit>
 void encodeTiles(const uint16_t* raw, size_t stride, const FrameDesc& d, unsigned threads, Emit&& emit) {
     if (!raw || d.width == 0 || d.height == 0 || d.width % 2 || d.height % 2 ||
         d.bitDepth < 1 || d.bitDepth > 16 || d.tile == 0 || stride < d.width ||
-        static_cast<int>(d.cfa) > 4 || ((d.codec < 1 || d.codec > 4) && d.codec != 6) ||
+        static_cast<int>(d.cfa) > 4 || (d.codec < 1 || d.codec > 6) ||
         (d.cfa == Cfa::RGB && d.codec == 1))
         throw std::invalid_argument("craw::encodeFrame: invalid frame geometry");
 
@@ -1037,7 +1051,7 @@ size_t encodeSerialInto(const uint16_t* raw, size_t stride, const FrameDesc& d,
                         uint8_t* dst, size_t capacity) {
     if (!raw || !d.width || !d.height || d.width % 2 || d.height % 2 ||
         d.bitDepth < 1 || d.bitDepth > 16 || !d.tile || stride < d.width ||
-        static_cast<int>(d.cfa) > 4 || ((d.codec < 1 || d.codec > 4) && d.codec != 6) ||
+        static_cast<int>(d.cfa) > 4 || (d.codec < 1 || d.codec > 6) ||
         (d.cfa == Cfa::RGB && d.codec == 1))
         throw std::invalid_argument("craw::encodeFrame: invalid frame geometry");
     const uint32_t pw = d.width / 2, ph = d.height / 2;
@@ -1063,7 +1077,7 @@ size_t encodeSerialInto(const uint16_t* raw, size_t stride, const FrameDesc& d,
         TileBuf tile;
     };
     thread_local Workspace ws;
-    if (d.codec == 1 && ws.scratch.size() < scratchBytes(d.tile))
+    if ((d.codec == 1 || d.codec == 5) && ws.scratch.size() < scratchBytes(d.tile))
         ws.scratch.resize(scratchBytes(d.tile));
     const uint16_t rice = d.riceInit ? d.riceInit : defaultRiceInit(d.bitDepth);
     if (lossy && ws.scratch.size() < noiseLiveBound(d.tile, d.tile))

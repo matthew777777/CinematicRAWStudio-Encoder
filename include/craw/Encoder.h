@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Encoder for .CRAW frame payloads: 1 Balanced, 2 Live v1 — Legacy,
-// 3 Live, 4 Compact — Offline (lossless), 6 Live VL (visually lossless). Names do not imply a universal speed/size ordering.
+// 3 Live, 4 Compact — Offline, 5 Dense (all lossless), 6 Live VL (visually lossless). Names do not imply a universal speed/size ordering.
 // Wire format: CinematicRAWStudio-Spec/SPEC.md section 3.
 #pragma once
 
@@ -13,7 +13,7 @@
 namespace craw {
 
 // RGB (SPEC 3.8): a W x H RGB image stored as a 2W x 2H cell frame, cells
-// (0,0)=R, (0,1)=G, (1,0)=B, (1,1)=0. Codecs 2, 3 and 4.
+// (0,0)=R, (0,1)=G, (1,0)=B, (1,1)=0. Codecs 2 to 5.
 #ifndef CRAW_CFA_DEFINED
 #define CRAW_CFA_DEFINED
 enum class Cfa : uint8_t { RGGB = 0, GRBG = 1, GBRG = 2, BGGR = 3, RGB = 4 };
@@ -37,11 +37,13 @@ struct FrameDesc {
     uint8_t bitDepth = 10;   // 1..16, every sample < 2^bitDepth
     Cfa cfa = Cfa::RGGB;
     uint16_t tile = 128;     // tile edge in plane samples
-    uint16_t riceInit = 0;   // 0 = default noise class for bitDepth (codec 1)
+    uint16_t riceInit = 0;   // 0 = default noise class for bitDepth (codecs 1 and 5)
     // 1 = CRAW Balanced (legacy CRAW-Fast; block-adaptive Rice),
     // 2 = CRAW Live v1 — Legacy (left prediction, fixed-width block packing),
     // 3 = CRAW Live (legacy Live v2; 4-neighbour prediction, fixed packing),
-    // 4 = CRAW Compact — Offline (tile predictor search + explicit Rice; desktop only).
+    // 4 = CRAW Compact — Offline (tile predictor search + explicit Rice; desktop only),
+    // 5 = CRAW Dense (cross-plane least-squares prediction, contextual Rice; the smallest
+    //     files, at about the encode cost of codec 1),
     // 6 = CRAW Live VL (visually lossless: noise-scaled rounding, block-adaptive Rice).
     uint8_t codec = 1;
     // Store a CRC32C of the raw samples in the frame header. The container's
