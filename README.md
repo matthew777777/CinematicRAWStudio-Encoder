@@ -1,8 +1,8 @@
 # Cinematic RAW Studio — Encoder
 
 C++20 lossless encoder and streaming container writer for `.CRAW`
-(spec: `../CinematicRAWStudio-Spec/SPEC.md`). Apache-2.0. Used by the RawLens
-Android app through JNI (vendored with `tools/sync_craw.sh` in RawLens).
+(spec: `../CinematicRAWStudio-Spec/SPEC.md`). Apache-2.0. Android
+apps can vendor the sources and call them through JNI.
 
 ## Easy install: Mac, Linux and Windows
 
@@ -64,12 +64,12 @@ Further calls during the take add scrubbing pictures. No picture at hand?
 [`examples/preview`](examples/preview) makes one from a RAW frame, with a tiny
 JPEG encoder, in about 12 ms on an MT6878; copy it into your app.
 
-Encode on worker threads and commit in order (what RawLens does):
+Encode on worker threads and commit in order:
 ```cpp
 size_t n = craw::encodeFrame(raw16, stride, d, dst, capacity);  // any thread, into your buffer
 w.addEncodedFrame(dst, n, timestampNs, frameJson);              // committer thread, no copy
 ```
-For current RawLens Live capture, `d.codec = 3` selects CRAW Live (formerly CRAW-Live v2).
+For live capture, `d.codec = 3` selects CRAW Live (formerly CRAW-Live v2).
 Codec 2 is CRAW Live v1 — Legacy; codec 1 (CRAW Balanced, formerly CRAW-Fast) trades CPU for potentially
 smaller payloads. The size ordering depends on the scene; “Fast” is a
 historical name, not a claim that it outpaces Live. Codecs 1–4 preserve every RAW
@@ -84,7 +84,7 @@ buffer and retains only one tile of workspace. This limits memory pressure
 when several recorder workers encode full-resolution frames concurrently.
 
 `encodeFrame(..., threads)` also splits one frame over tiles. A sample above
-`2^bitDepth` throws `std::invalid_argument` (RawLens retries at 16 bits).
+`2^bitDepth` throws `std::invalid_argument` (a recorder can retry at 16 bits).
 
 ## Tools
 
