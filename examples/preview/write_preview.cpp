@@ -3,7 +3,7 @@
 // Example: a one-frame take with a gallery preview made from its RAW samples.
 //   write_preview frame.raw WIDTH HEIGHT BITS BLACK WHITE out.craw      (RGGB, uint16 LE)
 //
-// The CRAW library only stores the JPEG bytes. If your app already has a small
+// The take gets both preview forms: a JPEG and the same RGB values as CRAW Dense. If your app already has a small
 // RGB picture, skip renderPreview; if it has a JPEG encoder, skip encodeJpeg.
 #include "Preview.h"
 
@@ -37,10 +37,13 @@ int main(int argc, char** argv) {
         p.height = d.height;
         p.black.fill(std::stod(argv[5]));
         p.white = std::stod(argv[6]);
-        const std::vector<uint8_t> jpeg = preview::encodeJpeg(preview::renderPreview(raw.data(), d.width, p));
+        const preview::PreviewImage image = preview::renderPreview(raw.data(), d.width, p);
+        const std::vector<uint8_t> jpeg = preview::encodeJpeg(image);
+        const std::vector<uint8_t> rgb = craw::encodeThumbnail(image.rgb.data(), image.width, image.height);
 
         craw::Writer w(argv[7], "{}");
-        w.addThumbnail(0, jpeg.data(), jpeg.size());  // before the first frame
+        w.addThumbnail(0, jpeg.data(), jpeg.size());  // before the first frame, JPEG first
+        w.addThumbnail(0, rgb.data(), rgb.size());
         w.addFrame(raw.data(), d.width, d, 0);
         w.close();
     } catch (const std::exception& e) {
