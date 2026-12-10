@@ -51,17 +51,14 @@ w.addShading(ts, id, columns, rows, gains);          // frames reference it with
 w.close();                                           // INDX + trailer
 ```
 
-Give galleries a picture: one small JPEG before the first frame (about 12 ms
-once per take on an MT6878, no extra library):
+Give galleries a picture: pass a small JPEG (480 px is plenty) before the first
+frame. The library stores your bytes as they are; it draws and compresses nothing:
 ```cpp
-#include <craw/Preview.h>
-craw::PreviewDesc p;                                 // size, cfa, black, white, neutral, colorMatrix, orientation
-auto jpeg = craw::encodeJpeg(craw::renderPreview(raw16, stride, p));
-w.addThumbnail(timestampNs, jpeg.data(), jpeg.size());
+w.addThumbnail(timestampNs, jpeg.data(), jpeg.size());  // upright sRGB baseline JPEG
 ```
-Already have a small RGB image, for example from the viewfinder? Pass it instead
-of rendering one: `craw::encodeJpeg({width, height, rgbBytes})`, or any JPEG you
-made yourself. Further calls during the take add scrubbing pictures.
+Further calls during the take add scrubbing pictures. No picture at hand?
+[`examples/preview`](examples/preview) makes one from a RAW frame, with a tiny
+JPEG encoder, in about 12 ms on an MT6878; copy it into your app.
 
 Encode on worker threads and commit in order (what RawLens does):
 ```cpp
@@ -89,7 +86,7 @@ when several recorder workers encode full-resolution frames concurrently.
 
 | tool | usage |
 |------|-------|
-| `craw_enc` | `craw_enc out.craw --width W --height H --bits B [--cfa RGGB] [--fps 30] [--meta meta.json] f0.raw f1.raw …` (uint16 LE frames; `fN.json` sidecars become frame JSON) |
+| `craw_enc` | `craw_enc out.craw --width W --height H --bits B [--cfa RGGB] [--fps 30] [--meta meta.json] [--preview picture.jpg] f0.raw f1.raw …` (uint16 LE frames; `fN.json` sidecars become frame JSON) |
 | `craw_bench` | `craw_bench [--input frame.raw --width W --height H] [--bits 12] [--frames 30] [--threads N] [--tile 128] [--codec 1|2|3|4|6] [--workers N] [--noise G,V --black B --white W --quality Q] [--frame-crc 0|1] [--direct 0|1]` |
 
 ## Performance
