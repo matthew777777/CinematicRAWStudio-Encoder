@@ -302,7 +302,7 @@ void activityRow(uint16_t* m, uint32_t tw, uint16_t* c) {
     for (; x < tw; x += 8)
         vst1q_u16(c + x, vaddq_u16(vshlq_n_u16(vld1q_u16(m + x), 1), vaddq_u16(vld1q_u16(m + x - 1), vld1q_u16(m + x + 1))));
 #else
-    for (; x < tw; ++x) c[x] = uint16_t(2 * m[x] + m[ptrdiff_t{x} - 1] + m[x + 1]);
+    for (; x < tw; ++x) c[x] = uint16_t(2 * m[x] + m[static_cast<ptrdiff_t>(x) - 1] + m[x + 1]);
 #endif
 }
 
