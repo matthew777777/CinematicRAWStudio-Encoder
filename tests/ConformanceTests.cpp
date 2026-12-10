@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
         ++cases;
     }
     // Range checks must also reject input on the new direct-buffer path.
-    for (uint8_t codec : {uint8_t{1}, uint8_t{2}, uint8_t{6}}) {
+    for (uint8_t codec : {uint8_t{1}, uint8_t{2}, uint8_t{5}, uint8_t{6}}) {
         std::vector<uint16_t> raw(64 * 32, 512);
         raw[64 * 17 + 9] = 1024;
         std::vector<uint8_t> dst(64 * 32 * 3);

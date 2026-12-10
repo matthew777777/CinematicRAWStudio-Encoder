@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_library(CrawEncoder src/Encoder.cpp src/Noise.cpp src/Writer.cpp)
+add_library(CrawEncoder src/Dense.cpp src/Encoder.cpp src/Noise.cpp src/Writer.cpp)
 add_library(CRAW::Encoder ALIAS CrawEncoder)
 target_compile_features(CrawEncoder PUBLIC cxx_std_20)
 target_include_directories(CrawEncoder PUBLIC
@@ -20,6 +20,9 @@ if(MSVC)
     target_compile_options(CrawEncoder PRIVATE /W4 /permissive-)
 else()
     target_compile_options(CrawEncoder PRIVATE -Wall -Wextra -Wpedantic)
+    # Codec 5 weights must match the reference encoder bit for bit: no fused
+    # multiply-add in the solver.
+    set_source_files_properties(src/Dense.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 find_package(Threads REQUIRED)
 target_link_libraries(CrawEncoder PUBLIC Threads::Threads)
