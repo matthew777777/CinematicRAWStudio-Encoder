@@ -24,10 +24,10 @@ Even a poor prediction preserves the sample exactly—it simply produces a large
 
 | Format | Purpose | Main tradeoff |
 |---|---|---|
-| CRAW-Fast — codec 1 | Compact RAW encoding using prediction and adaptive Rice coding. | Emphasizes compression more than the original Live mode. |
-| CRAW-Live — codec 2 | Fast compression for continuous camera recording. | Prioritizes simple block packing over the smallest files. |
+| CRAW-Fast — codec 1 (deprecated) | Compact RAW encoding using prediction and adaptive Rice coding. | No smaller than Live v2, and slower. |
+| CRAW-Live — codec 2 (deprecated) | Fast compression for continuous camera recording. | Prioritizes simple block packing over the smallest files. |
 | CRAW-Live v2 — codec 3 | Live compression with improved handling of outlier differences. | Actual speed and size depend on footage and hardware. |
-| Desktop Compact — codec 4 | Recompressing recordings into smaller archives. | Substantially slower encoding than Live v2 because it searches more options. |
+| Desktop Compact — codec 4 (deprecated) | Recompressing recordings into smaller archives. | Substantially slower encoding than Live v2 because it searches more options. |
 | CRAW Dense — codec 5 | The smallest lossless files, quick enough to encode on a phone. | About twice the encoding work of Live v2. |
 | CRAW Live VL — codec 6 | Smaller live recordings, visually lossless. | Lossy; needs a measured noise level. |
 

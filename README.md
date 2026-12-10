@@ -150,36 +150,55 @@ for files. Sources: `src/NoiseLive.h`, `src/Noise.cpp`.
 
 ## Codec list for apps
 
-`<craw/CodecNames.h>` has every codec as a name/ID array. Build menus from it and
-new codecs appear when the library is updated:
+`<craw/CodecNames.h>` has the codecs to offer as a name/ID array, fastest first.
+Each lossless entry is slower than the one before it and makes smaller files.
+Build menus from it and they follow the library:
 
 ```cpp
-for (const craw::CodecInfo& c : craw::kCodecs)   // {"CRAW Dense", 5}, {"CRAW Live", 3}, ...
+for (const craw::CodecInfo& c : craw::kCodecs)   // {"CRAW Live", 3}, {"CRAW Dense", 5}, ...
     menu.add(c.name, c.id);
 craw::codecDisplayName(5);                       // "CRAW Dense"
 ```
 
-Save the ID, not the name or the position. The array holds all codecs: ID 4 is too
-slow for live recording, and ID 6 is lossy and needs a noise model
-(`craw::setNoiseSteps`).
+Save the ID, not the name or the position. If a saved ID is no longer listed, use
+`craw::kDefaultCodec`. `craw::kDeprecatedCodecs` holds codecs 1, 2 and 4: still
+encoded and decoded, not for new recordings. An entry with `lossless == false`
+(ID 6) needs a noise model (`craw::setNoiseSteps`).
+
+## CRAW Auto
+
+`<craw/AutoCodec.h>` picks the codec for the device: the smallest lossless files
+it can encode in time.
+
+```cpp
+auto speeds = craw::measureCodecSpeeds(workers);   // at startup, off the UI thread, 0.75 s
+uint8_t id = craw::chooseCodec(speeds, width, height, fps);
+```
+
+Speed is measured in megapixels per second, which hardly depends on frame size,
+frame rate or scene. A recording may use 80 % of it (`kAutoLoad`). Run the measurement with the recorder's
+worker count and thread priority. Add `craw::kAutoCodec` ("CRAW Auto", ID 0) to
+the menu yourself; ID 0 is never written to a file. A recorder should also switch
+single frames to `kDefaultCodec` when its queue fills, because heat and other work
+can slow the phone down: every frame names its codec.
 
 ## Codec display names
 
 | ID | Display name | Historical names / aliases |
 |---:|---|---|
-| 1 | **CRAW Balanced** | CRAW-Fast, Fast |
-| 2 | **CRAW Live v1 — Legacy** | CRAW-Live, CRAW-Live v1, Live v1 |
+| 1 | **CRAW Balanced — Legacy** (deprecated) | CRAW Balanced, CRAW-Fast, Fast |
+| 2 | **CRAW Live v1 — Legacy** (deprecated) | CRAW-Live, CRAW-Live v1, Live v1 |
 | 3 | **CRAW Live** | CRAW-Live v2, Live v2 |
-| 4 | **CRAW Compact — Offline** | CRAW-Compact, Desktop Compact |
+| 4 | **CRAW Compact — Legacy** (deprecated) | CRAW-Compact, Compact — Offline, Desktop Compact |
 | 5 | **CRAW Dense** | — |
 | 6 | **CRAW Live VL — Visually Lossless** (lossy) | — |
 
 These are display names. Codec IDs, encoded bytes, saved numeric preferences
 and legacy metadata strings retain their existing meanings. Existing recordings
 are not rewritten. Historical benchmark reports keep their original labels;
-use the IDs to match them to this table. Balanced describes the intended
-size/CPU tradeoff, not a guarantee of the smallest files. Live is the current
-recording choice; Live v1 is retained for compatibility and Compact is offline.
+use the IDs to match them to this table. New recordings use Live, Dense or Live VL.
+Deprecated codecs stay readable for good; another codec beats each of them (see
+the Spec's BENCHMARKS.md).
 
 
 ### DCG/DSG RAW14 input
