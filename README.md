@@ -80,8 +80,8 @@ Samples outside the range declared by `bitDepth` are rejected. The encoder does 
 
 | ID | Name | Use |
 |---:|---|---|
-| 3 | CRAW Live | Default lossless recording choice. |
-| 5 | CRAW Dense | Lossless archive choice; more computation for compact output. |
+| 3 | CRAW Live | Default fast lossless recording choice. |
+| 5 | CRAW Dense | Second recording choice; more computation for compact output. |
 | 6 | CRAW Live VL | Optional lossy mode; requires a noise model. |
 | 1, 2, 4 | Legacy codecs | Kept for compatibility and testing, not recommended for new recordings. |
 
