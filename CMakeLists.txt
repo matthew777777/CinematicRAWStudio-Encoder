@@ -10,6 +10,11 @@ option(CRAW_BUILD_EXAMPLES "Build examples/" OFF)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release)
 endif()
+if(MSVC)
+    # Sources are UTF-8 (codec names in CodecNames.h); without this MSVC reads
+    # them in the ANSI code page and mojibakes those strings.
+    add_compile_options(/utf-8)
+endif()
 
 add_library(CrawEncoder src/AutoCodec.cpp src/Dense.cpp src/Encoder.cpp src/Noise.cpp src/Writer.cpp)
 add_library(CRAW::Encoder ALIAS CrawEncoder)
