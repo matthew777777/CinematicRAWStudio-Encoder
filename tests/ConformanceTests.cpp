@@ -172,6 +172,39 @@ int main(int argc, char** argv) {
         std::printf("%-6s noise model (gain %.3f, read variance %.2f)\n", ok ? "PASS" : "FAIL", m.gain, m.readVar);
         failures += !ok;
     }
+    // SPEC 2.1/2.2 metadata: JSON helpers, and hot pixels kept out of the noise estimate.
+    {
+        bool ok = craw::noiseModelJson({0.5, 9}, 256, "estimated") ==
+                  R"({"read_var":9,"gain":0.5,"black":256,"source":"estimated"})";
+        ok = ok && craw::noiseModelJson({-1, 9}, 256, "measured").empty();
+        const uint32_t xy[] = {5, 2, 1, 0, 3, 2, 5, 2};
+        ok = ok && craw::hotPixelsJson(xy, 4) == "[[1,0],[3,2],[5,2]]" && craw::hotPixelsJson(nullptr, 0) == "[]";
+        ok = ok && craw::jsonWithMember("{}", "k", "1") == R"({"k":1})";
+        ok = ok && craw::jsonWithMember(R"( {"a":2} )", "k", "[1]") == R"( {"a":2,"k":[1]} )";
+        ok = ok && craw::jsonWithMember(R"({"k":0})", "k", "1") == R"({"k":0})";
+        ok = ok && craw::jsonWithMember("{}", "k", "") == "{}" && craw::jsonWithMember("[]", "k", "1") == "[]";
+        // A noisy ramp with listed hot pixels in many blocks: the estimate stays right.
+        const uint32_t W = 1536, H = 1024;
+        std::vector<uint16_t> raw(size_t{W} * H);
+        std::mt19937 rng(9);
+        std::normal_distribution<double> n;
+        for (size_t i = 0; i < raw.size(); ++i) {
+            const double x = 3000.0 * double(i / W) / H;
+            raw[i] = static_cast<uint16_t>(std::clamp(256 + x + n(rng) * std::sqrt(9 + 0.5 * x) + 0.5, 0.0, 4095.0));
+        }
+        std::vector<uint32_t> hot;
+        for (uint32_t y = 5; y < H; y += 96)
+            for (uint32_t x = 7; x < W; x += 96) {
+                raw[size_t{y} * W + x] = 3900;
+                hot.insert(hot.end(), {x, y});
+            }
+        craw::FrameDesc d{W, H, 12, craw::Cfa::RGGB, 128, 0};
+        craw::NoiseModel listed;
+        ok = ok && craw::estimateNoise(raw.data(), W, d, 256, 4095, listed, hot.data(), hot.size() / 2) &&
+             std::abs(listed.gain / 0.5 - 1) < 0.15;
+        std::printf("%-6s noise/hot-pixel metadata (gain with hot pixels listed %.3f)\n", ok ? "PASS" : "FAIL", listed.gain);
+        failures += !ok;
+    }
     // Writer smoke test.
     {
         std::vector<uint16_t> frame(64 * 32, 100);

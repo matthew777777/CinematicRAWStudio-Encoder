@@ -8,6 +8,8 @@
 // --preview picture.jpg stores that JPEG as the take's gallery preview.
 // Each input is one row-major frame of uint16 little-endian samples; a
 // sidecar with the same stem and .json extension becomes its frame JSON.
+// Codec 6 frames with a step table also get "noise_model" (SPEC 2.1); hot
+// pixels (SPEC 2.2) go in --meta as "sensor": {"hot_pixels": [[x, y], ...]}.
 #include <craw/Writer.h>
 
 #include <algorithm>
@@ -64,18 +66,22 @@ int main(int argc, char** argv) {
             std::ifstream f(inputs[i], std::ios::binary);
             f.read(reinterpret_cast<char*>(raw.data()), raw.size() * 2);
             if (!f) { std::fprintf(stderr, "short read: %s\n", inputs[i].c_str()); return 1; }
+            std::string noiseJson;  // SPEC 2.1: the model behind this frame's step table
             if (d.codec == 6) {
                 craw::NoiseModel m;
                 bool known = true;
                 if (noise == "auto") known = craw::estimateNoise(raw.data(), d.width, d, black, static_cast<uint16_t>(white), m);
                 else if (std::sscanf(noise.c_str(), "%lf,%lf", &m.gain, &m.readVar) != 2) throw std::invalid_argument("bad --noise");
                 craw::setNoiseSteps(d, m, black, static_cast<uint16_t>(white), known ? quality : 0);
+                // --noise G,V is expected to come from a dark/flat calibration.
+                if (known && d.stepCount) noiseJson = craw::noiseModelJson(m, black, noise == "auto" ? "estimated" : "measured");
                 std::fprintf(stderr, known ? "frame %zu: noise gain %.5g read variance %.4g\n"
                                            : "frame %zu: noise not measurable, kept lossless\n", i, m.gain, m.readVar);
             }
             std::string frameMeta = "{}";
             const auto dot = inputs[i].rfind('.');
             if (std::ifstream side(inputs[i].substr(0, dot) + ".json"); side) frameMeta.assign(std::istreambuf_iterator<char>(side), {});
+            frameMeta = craw::jsonWithMember(frameMeta, "noise_model", noiseJson);
             const auto ts = static_cast<int64_t>((i + 1) * 1e9 / fps);
             if (i == 0 && !preview.empty()) {
                 std::ifstream picture(preview, std::ios::binary);

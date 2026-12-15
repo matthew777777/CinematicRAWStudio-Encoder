@@ -89,6 +89,8 @@ The IDs are part of the file format. Store the numeric ID in preferences and rec
 
 Codec 6 is not lossless. It rounds sample values according to a noise estimate before encoding. A decoder reproduces the rounded values exactly, not the original sensor values. If a trustworthy noise model is unavailable, do not assume one from a generic platform profile; the library supports leaving the frame lossless.
 
+Record the model behind each codec 6 step table in that frame's JSON as `"noise_model"` (`craw::noiseModelJson`, `craw::jsonWithMember`); `craw_enc` does this itself. Known hot pixels go in the META JSON as `"sensor": {"hot_pixels": [[x, y], ...]}` (`craw::hotPixelsJson`). Samples are stored unchanged, and `craw::estimateNoise` can skip the listed pixels. Both fields are defined in SPEC.md sections 2.1 and 2.2.
+
 The complete codec definitions and compatibility rules are in [SPEC.md](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/SPEC.md). Performance comparisons and their limitations are in [BENCHMARKS.md](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/BENCHMARKS.md).
 
 ## Command-line tools
