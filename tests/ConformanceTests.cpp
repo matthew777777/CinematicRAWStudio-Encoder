@@ -205,6 +205,33 @@ int main(int argc, char** argv) {
         std::printf("%-6s noise/hot-pixel metadata (gain with hot pixels listed %.3f)\n", ok ? "PASS" : "FAIL", listed.gain);
         failures += !ok;
     }
+    // SPEC 2.1 iso_table: evaluation with both rules (the proposal's vector) and its JSON.
+    {
+        using craw::IsoInterpolation;
+        const craw::IsoNoiseEntry table[] = {{100, {1, 1}}, {200, {2, 4}}};  // {iso, {gain, readVar}}
+        auto at = [&](double iso, IsoInterpolation how, double gain, double readVar) {
+            craw::NoiseModel m{-1, -1};
+            return craw::noiseAtIso(table, 2, iso, how, m) && std::abs(m.gain - gain) < 1e-12 &&
+                   std::abs(m.readVar - readVar) < 1e-12;
+        };
+        bool ok = at(150, IsoInterpolation::ReadVarIso2, 1.5, 2.25) && at(150, IsoInterpolation::Linear, 1.5, 2.5);
+        for (auto how : {IsoInterpolation::Linear, IsoInterpolation::ReadVarIso2})
+            ok = ok && at(50, how, 1, 1) && at(100, how, 1, 1) && at(200, how, 2, 4) && at(400, how, 2, 4);
+        const craw::IsoNoiseEntry unsorted[] = {{200, {1, 1}}, {200, {2, 4}}}, negative[] = {{100, {-1, 1}}};
+        craw::NoiseModel m;
+        ok = ok && !craw::noiseAtIso(table, 0, 100, IsoInterpolation::Linear, m) &&
+             !craw::noiseAtIso(unsorted, 2, 100, IsoInterpolation::Linear, m) &&
+             !craw::noiseAtIso(negative, 1, 100, IsoInterpolation::Linear, m) &&
+             !craw::noiseAtIso(table, 2, std::nan(""), IsoInterpolation::Linear, m);
+        ok = ok && craw::isoTableJson(table, 2, 64, "measured", IsoInterpolation::ReadVarIso2) ==
+                       R"({"type":"iso_table","interpolation":"gain_iso_read_iso2","black":64,"source":"measured",)"
+                       R"("entries":[{"iso":100,"read_var":1,"gain":1},{"iso":200,"read_var":4,"gain":2}]})";
+        ok = ok && craw::isoTableJson(table, 1, 64, "measured", IsoInterpolation::Linear) ==
+                       R"({"type":"iso_table","black":64,"source":"measured","entries":[{"iso":100,"read_var":1,"gain":1}]})";
+        ok = ok && craw::isoTableJson(unsorted, 2, 64, "measured", IsoInterpolation::Linear).empty();
+        std::printf("%-6s iso_table noise model (iso^2 read variance at ISO 150: 2.25)\n", ok ? "PASS" : "FAIL");
+        failures += !ok;
+    }
     // Writer smoke test.
     {
         std::vector<uint16_t> frame(64 * 32, 100);

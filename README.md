@@ -91,6 +91,8 @@ Codec 6 is not lossless. It rounds sample values according to a noise estimate b
 
 Record the model behind each codec 6 step table in that frame's JSON as `"noise_model"` (`craw::noiseModelJson`, `craw::jsonWithMember`); `craw_enc` does this itself. Known hot pixels go in the META JSON as `"sensor": {"hot_pixels": [[x, y], ...]}` (`craw::hotPixelsJson`). Samples are stored unchanged, and `craw::estimateNoise` can skip the listed pixels. Both fields are defined in SPEC.md sections 2.1 and 2.2.
 
+A model measured at several ISOs is a SPEC 2.1 `iso_table` (`craw::IsoNoiseEntry`): `craw::noiseAtIso` evaluates it at a frame's ISO the way readers do, and `craw::isoTableJson` writes it for META `sensor.noise_model`. With `craw::IsoInterpolation::ReadVarIso2` (`"interpolation": "gain_iso_read_iso2"`) read variance is interpolated in ISO², as sensor read noise behaves, instead of linearly; readers without it fall back to linear. `craw_enc --noise-table FILE [--noise-interp iso2]` does both for codec 6, using each frame's `iso`.
+
 The complete codec definitions and compatibility rules are in [SPEC.md](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/SPEC.md). Performance comparisons and their limitations are in [BENCHMARKS.md](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/BENCHMARKS.md).
 
 ## Command-line tools
