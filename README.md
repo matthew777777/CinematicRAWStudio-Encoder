@@ -1,10 +1,15 @@
 # Cinematic RAW Studio — Encoder
 
-The Encoder writes `.craw` files. It is a C++20 library with a streaming container writer, frame codecs, audio and IMU chunk support, and two command-line programs.
+**Put RAW video recording in your app.**
 
-Use this repository when you are building a recorder or another application that needs to create CRAW files. If you only need to open or convert existing recordings, use the [Decoder](https://github.com/matthew777777/CinematicRAWStudio-Decoder).
+The Encoder is everything a recorder needs to write `.craw`: one open file that holds sensor frames, capture metadata, audio, motion (IMU) samples and lens data side by side. It's a compact C++20 library with a streaming container writer, so frames go to disk as they arrive, plus frame codecs from lossless archive to live capture and two ready-to-use command-line programs.
 
-The file format is defined by the [Spec repository](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/SPEC.md). The shared golden vectors live there too.
+- **Stream-safe by design.** The container is written incrementally, so a take stays recoverable even if recording stops unexpectedly.
+- **One file, the whole shot.** Picture, sound, motion and calibration stay together, never scattered across sidecar files.
+- **Codecs for every stage.** Live recording codecs for capture, and lossless CRAW Dense for archiving.
+- **Proven compatible.** Output is checked against the shared golden vectors in the [Spec repository](https://github.com/matthew777777/CinematicRAWStudio-Spec/blob/main/SPEC.md), so every Decoder, app and tool reads it the same way.
+
+Only need to open or convert existing recordings? Use the [Decoder](https://github.com/matthew777777/CinematicRAWStudio-Decoder).
 
 ## Build
 
