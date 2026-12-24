@@ -119,13 +119,32 @@ int main(int argc, char** argv) {
         is(3, 60, speeds, 0.6);
         is(3, 240, speeds, 0.6);     // nothing fits: the fastest
         is(5, 240, {{5, 700}}, 0.6);
-        // Measured on a phone, idle and with the camera running: Dense at 30 fps, Live at 60.
-        for (const std::vector<craw::CodecSpeed>& s : {std::vector<craw::CodecSpeed>{{3, 1718}, {5, 749}}, {{3, 1118}, {5, 507}}}) {
+        // Mid-range phone, 12.5 MP: Dense at 30 fps, Live at 60.
+        for (const std::vector<craw::CodecSpeed>& s : {std::vector<craw::CodecSpeed>{{3, 1957}, {5, 868}}, {{3, 1521}, {5, 680}}}) {
             if (craw::chooseCodec(s, 4080, 3060, 30) != 5 || craw::chooseCodec(s, 4080, 3060, 60) != 3) {
                 std::printf("FAIL   chooseCodec at 12.5 MP\n");
                 ++failures;
             }
         }
+        // Relative core speeds of real chip layouts -> cores for codec 5, low-end or not.
+        const auto cores = [&](const char* what, const std::vector<long>& capacity, size_t fast, bool lowEnd, const char* soc = "") {
+            const std::vector<unsigned> got = craw::fastCores(capacity);
+            if (got.size() != fast || craw::lowEndPhone(got, soc) != lowEnd) {
+                std::printf("FAIL   %s: %zu fast cores, want %zu; low-end %d\n", what, got.size(), fast, int(craw::lowEndPhone(got, soc)));
+                ++failures;
+            }
+        };
+        cores("4+4", {225, 225, 225, 225, 1024, 1024, 1024, 1024}, 4, false, "MT6878");
+        cores("4+4 low-end chip", {225, 225, 225, 225, 1024, 1024, 1024, 1024}, 4, true, "S5E8835");
+        cores("6+2", {250, 250, 250, 250, 250, 250, 1024, 1024}, 2, true);
+        cores("6+1+1", {330, 330, 330, 330, 330, 330, 930, 1024}, 2, true);
+        cores("4+3+1", {300, 300, 300, 300, 760, 760, 760, 1024}, 4, false);
+        cores("4+2+2, slow middle", {160, 160, 160, 160, 498, 498, 1024, 1024}, 4, false);
+        cores("6+2, no efficiency cores", {820, 820, 820, 820, 820, 820, 1024, 1024}, 8, false);
+        cores("8 equal cores", std::vector<long>(8, 1024), 8, false);
+        cores("unknown", {}, 0, false);
+        cores("unreadable", {0, 0, 0, 0}, 0, false);
+        is(3, 5, {{3, 1150}, {5, 450}}, 0.6);  // too slow a phone, even where 60 MP/s would fit
         is(craw::kDefaultCodec, 30, {}, 0.6);
         is(craw::kDefaultCodec, 30, {{3, 0}, {5, 0}}, 0.6);
         const auto measured = craw::measureCodecSpeeds(2, 20);
